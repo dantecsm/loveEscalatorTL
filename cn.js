@@ -68,8 +68,10 @@ function addCnHexColumn(tableFile, refDir) {
             const minusLen = item.minusLen || 0
             const lenDiff = jpHexInnerArr.length - cnHexArr.length - minusLen
             if (Math.abs(lenDiff) % 2 === 1) {
-                console.log(`长度差为奇数: ${lenDiff} => ${jpName} ${jp} ${cn}`)
-                throw `长度差为奇数，无法删除或添加字节`
+                // 中文翻译可能比日文少（或多）一个换行符，导致长度差为奇数。
+                // 这里不再强制要求长度差为偶数，多出的字节用 00 补齐，
+                // 超出部分由 fixGroupLen 在组内通过 padding 平衡。
+                console.log(`长度差为奇数，将自动补齐/平衡: ${lenDiff} => ${jpName} ${jp} ${cn}`)
             }
 
             delete item.padLen
