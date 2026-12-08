@@ -15,7 +15,7 @@ from pathlib import Path
 # （等长单成员原地覆盖，见 docs/05）。
 
 ROOT = Path(__file__).resolve().parent.parent
-HDI = ROOT / 'Love Escalator_CN.hdi'
+HDI = ROOT / 'output_rom' / 'Love Escalator_CN.zh-Hans.hdi'
 OLD = (ROOT / 'ear_cn' / 'nameent.sps').read_bytes()
 NEW = (ROOT / 'build' / 'nameent.sps.new').read_bytes()
 

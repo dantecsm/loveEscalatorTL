@@ -8,12 +8,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).parent))
 from ecg_codec import decode_ecg, image_to_screen
+from variant import font_spec, resolve_variant, ui_text, variant_from_argv
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'preview'
-FONT = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
-SIZE = 16
-FONT_OBJ = ImageFont.truetype(FONT, SIZE)
+VARIANT = resolve_variant(variant_from_argv())
+UI = ui_text(VARIANT['key'])
+OUT = ROOT / 'preview' / VARIANT['key']
+FONT_SPEC = font_spec(VARIANT, 'name')
+FONT = FONT_SPEC['path']
+SIZE = FONT_SPEC.get('size', 16)
+FONT_OBJ = ImageFont.truetype(FONT, SIZE, index=FONT_SPEC.get('index', 0))
 _ASCENT = FONT_OBJ.getmetrics()[0]
 
 
@@ -111,7 +115,7 @@ def save(scr, palette, path, scale=2):
     im.save(path)
 
 
-def top_banner(scr, pal):
+def top_banner(scr, pal, texts=None):
     # 提示行原有白字和下方倒影一并覆盖；字形像素强制全替换，纹理边缘做羽化
     force = np.zeros_like(scr, dtype=bool)
     m = scr[44:62, 55:336] == 15
@@ -121,25 +125,27 @@ def top_banner(scr, pal):
         m = d
     force[44:62, 55:336] = m
     patch(scr, pal, 55, 44, 335, 80, 345, 44, ft=4, fl=2, fr=6, fb=6, force=force)
-    draw_text(scr, 62, 44, '请输入姓名。', color=15, shadow=(1, 2, 13))
+    t = texts or UI['nameent1']
+    draw_text(scr, 62, 44, t['banner'], color=15, shadow=(1, 2, 13))
 
     # 框内白底 x123..164 / x331..372，黑字只在其内部清除
     erase_glyphs(scr, 123, 96, 164, 111)
-    draw_text(scr, 128, 96, '姓氏', color=0)
+    draw_text(scr, 128, 96, t['surname'], color=0)
     erase_glyphs(scr, 331, 96, 372, 111)
-    draw_text(scr, 336, 96, '名字', color=0)
+    draw_text(scr, 336, 96, t['given'], color=0)
 
 
 def nameent1():
     scr, pal = load('nameent1')
     top_banner(scr, pal)
 
+    t = UI['nameent1']
     erase_glyphs(scr, 446, 272, 512, 287)
-    draw_text(scr, 448, 272, '姓氏输入', color=0)
+    draw_text(scr, 448, 272, t['surnameBtn'], color=0)
     erase_glyphs(scr, 542, 272, 608, 287)
-    draw_text(scr, 544, 272, '名字输入', color=0)
+    draw_text(scr, 544, 272, t['givenBtn'], color=0)
     erase_glyphs(scr, 574, 304, 609, 319)
-    draw_text(scr, 576, 304, '决定', color=0)
+    draw_text(scr, 576, 304, t['ok'], color=0)
 
     save(scr, pal, OUT / 'nameent1_cn.png')
 
@@ -160,18 +166,19 @@ def nameent2():
         part[y0 + dy:y1 + 1 + dy, x0 + dx:x1 + 1 + dx] = m
         mask |= part
     inpaint(scr, mask, pal, rounds=500)
-    draw_text(scr, 256, 152, '这个姓名可以吗？', color=1, outline=3)
+    t = UI['nameent2']
+    draw_text(scr, 256, 152, t['question'], color=1, outline=3)
 
     erase_glyphs(scr, 242, 190, 273, 208)
-    draw_text(scr, 241, 192, '决定', color=0)
+    draw_text(scr, 241, 192, t['ok'], color=0)
     erase_glyphs(scr, 340, 190, 422, 208)
-    draw_text(scr, 365, 192, '取消', color=0)
+    draw_text(scr, 365, 192, t['cancel'], color=0)
 
     save(scr, pal, OUT / 'nameent2_cn.png')
 
 
 if __name__ == '__main__':
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     nameent1()
     nameent2()
     print('saved to', OUT)

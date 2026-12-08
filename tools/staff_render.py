@@ -13,11 +13,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).parent))
 from ecg_codec import decode_ecg, encode_ecg_slim, image_to_screen, screen_to_image
+from variant import resolve_variant, variant_from_argv
 
 ROOT = Path(__file__).resolve().parent.parent
+VARIANT = resolve_variant(variant_from_argv())
 BASE = ROOT / 'assets' / 'bootmenu.base.ecg'
 STAFF = ROOT / 'staff.txt'
-OUT = ROOT / 'build' / 'bootmenu.ecg'
+OUT = ROOT / 'build' / VARIANT['key'] / 'bootmenu.ecg'
 SIZE = 17
 X0 = 6
 W, H = 640, 400
@@ -50,7 +52,7 @@ def main():
         sys.exit(f'bitstream {bitstream} B exceeds {LIMIT} B; shorten staff.txt')
     ecg += b'\0' * (109584 - len(ecg))
     assert decode_ecg(ecg) == image
-    OUT.parent.mkdir(exist_ok=True)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(ecg)
     print(f'wrote {OUT} ({len(ecg)} B, {len(lines)} lines)')
 

@@ -1,0 +1,54 @@
+{
+  "zh-Hans": {
+    "nameent1": {
+      "banner": "请输入姓名。",
+      "surname": "姓氏",
+      "given": "名字",
+      "surnameBtn": "姓氏输入",
+      "givenBtn": "名字输入",
+      "ok": "决定"
+    },
+    "nameent2": {
+      "question": "这个姓名可以吗？",
+      "ok": "决定",
+      "cancel": "取消"
+    },
+    "sps": {
+      "surnameBtn": "姓氏输入",
+      "givenBtn": "名字输入",
+      "ok": "决定",
+      "cancel": "取消"
+    },
+    "game": [
+      "本游戏纯属虚构。游戏中出现的",
+      "地名、团体名、登场人物等均与",
+      "现实中的人事物没有任何关系。"
+    ]
+  },
+  "zh-Hant": {
+    "nameent1": {
+      "banner": "請輸入姓名。",
+      "surname": "姓氏",
+      "given": "名字",
+      "surnameBtn": "姓氏輸入",
+      "givenBtn": "名字輸入",
+      "ok": "決定"
+    },
+    "nameent2": {
+      "question": "這個姓名可以嗎？",
+      "ok": "決定",
+      "cancel": "取消"
+    },
+    "sps": {
+      "surnameBtn": "姓氏輸入",
+      "givenBtn": "名字輸入",
+      "ok": "決定",
+      "cancel": "取消"
+    },
+    "game": [
+      "本遊戲純屬虛構。遊戲中出現的",
+      "地名、團體名、登場人物等均與",
+      "現實中的人事物沒有任何關係。"
+    ]
+  }
+}

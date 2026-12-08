@@ -13,16 +13,22 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from variant import ensure_output_rom, resolve_variant, variant_from_argv  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-HDI = ROOT / 'Love Escalator_CN.hdi'
+VARIANT = resolve_variant(variant_from_argv())
+# 输出 ROM 固定落在 output_rom/；不存在时从 source_rom/ 原版复制
+HDI = ensure_output_rom(VARIANT)
 EAR_DATA = 0x184A00
+BUILD = Path('build') / VARIANT['key']
 
 MEMBERS = [
-    ('BOOTMENU.ECG', 3052702, 109584, 'build/bootmenu.ecg'),
-    ('NAMEENT.SPS', 14424418, 72760, 'build/nameent.sps.new'),
-    ('NAMEENT1.ECG', 14497178, 37333, 'build/nameent1.ecg'),
-    ('NAMEENT2.ECG', 14534511, 51352, 'build/nameent2.ecg'),
-    ('GAME.ECG', 13526014, 2296, 'build/game.ecg'),
+    ('BOOTMENU.ECG', 3052702, 109584, BUILD / 'bootmenu.ecg'),
+    ('NAMEENT.SPS', 14424418, 72760, BUILD / 'nameent.sps.new'),
+    ('NAMEENT1.ECG', 14497178, 37333, BUILD / 'nameent1.ecg'),
+    ('NAMEENT2.ECG', 14534511, 51352, BUILD / 'nameent2.ecg'),
+    ('GAME.ECG', 13526014, 2296, BUILD / 'game.ecg'),
 ]
 
 

@@ -6,6 +6,20 @@ const 日区隧道字典 = JSON.parse(fs.readFileSync(path.join("utils", "subs_c
 // 中文隧道字典是日区隧道字典的 key value 互换
 const 中文隧道字典 = Object.fromEntries(Object.entries(日区隧道字典).map(([k, v]) => [v, k]))
 
+// 繁体变体有自己的码表（utils/charset_zhHant.json），简体隧道字典对它不适用：
+// 繁体字基本都是码表里的值，直接查表即可，不再做「简体→日区字」的替换。
+const 变体隧道字典 = { 'zh-Hans': 日区隧道字典, 'zh-Hant': {} }
+
+function 变体隧道(variantKey) {
+    if (!variantKey) {
+        variantKey = require('./variant').loadConfig().default
+    }
+    if (!(variantKey in 变体隧道字典)) {
+        throw new Error(`未知变体 "${variantKey}"`)
+    }
+    return 变体隧道字典[variantKey]
+}
+
 function replaceBlock(字节数组字符串, 待替换子字节数组字符串, 替换子字节数组字符串) {
     const 待替换位置 = 字节数组字符串.indexOf(待替换子字节数组字符串)
 
@@ -139,8 +153,9 @@ function 生成字典(日文输入目录, 中文输出目录, 输出字典文件
     return DICT
 }
 
-function 中文转日区(str, hint = 'none', saveFile = '占用文本.txt') {
-    const ret = str.split('').map(c => 日区隧道字典[c] || c).join('')
+function 中文转日区(str, hint = 'none', saveFile = '占用文本.txt', variantKey = null) {
+    const 隧道字典 = 变体隧道(variantKey)
+    const ret = str.split('').map(c => 隧道字典[c] || c).join('')
     if (hint !== 'none') {
         const 已被占用的日文字符 = str.split('').filter(c => 中文隧道字典[c] !== undefined)
         const 占用日语字符的中文 = 已被占用的日文字符.map(c => 中文隧道字典[c]).join('')
@@ -414,6 +429,7 @@ module.exports = {
     半角转全角,
     日区隧道字典,
     中文隧道字典,
+    变体隧道,
     创建uif字符替换表,
     重排表属性,
     hasIllegalSjisChar,

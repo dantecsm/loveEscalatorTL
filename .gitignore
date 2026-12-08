@@ -5,6 +5,8 @@ diffFile.js
 LOVE.EAR
 *.hdi
 ear_cn/
+source_rom/
+output_rom/
 Love Escalator_CN.hdi
 node_modules/
 build/

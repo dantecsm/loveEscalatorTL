@@ -10,8 +10,14 @@
     "assets": "python3 tools/nameent_backfill.py && python3 tools/nameent_sps_patch.py && python3 tools/staff_render.py && python3 tools/game_render.py",
     "inject": "python3 tools/inject_members.py",
     "text": "python3 tools/inject_text.py",
+    "font": "python3 tools/make_variant_font.py",
+    "fontcheck": "python3 tools/make_variant_font.py --check",
+    "verify": "python3 tools/verify_rom.py",
+    "rom": "python3 tools/prepare_rom.py",
+    "menu": "sh menu.sh",
+    "hant": "python3 tools/make_hant.py",
     "cn": "npm run all",
-    "check": "python3 tools/run_engine_ecg.py build/bootmenu.ecg --verify && python3 tools/run_engine_ecg.py build/nameent1.ecg --verify && python3 tools/run_engine_ecg.py build/nameent2.ecg --verify && python3 tools/run_engine_ecg.py build/game.ecg --verify",
+    "check": "for f in bootmenu nameent1 nameent2 game; do python3 tools/run_engine_ecg.py build/${VARIANT:-zh-Hans}/$f.ecg --verify || exit 1; done",
     "all": "npm run hex && npm run text && npm run assets && npm run inject"
   },
   "dependencies": {
