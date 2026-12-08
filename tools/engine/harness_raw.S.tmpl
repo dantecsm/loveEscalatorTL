@@ -1,0 +1,181 @@
+# 32-bit freestanding Linux runner for EQAP32 ECG decoder (no libc)
+.section .text
+.globl _start
+_start:
+    # argv: [esp]=argc [esp+4]=argv0 [esp+8]=ecg path
+    movl 8(%esp), %esi          # ECG path
+    # mmap(0x10000, 0x2000000, RWX, MAP_PRIVATE|MAP_FIXED|ANON, -1, 0)
+    movl $192, %eax
+    movl $0x10000, %ebx
+    movl $0x2000000, %ecx
+    movl $7, %edx
+    movl $0x32, %esi
+    movl $-1, %edi
+    xorl %ebp, %ebp
+    int $0x80
+    testl %eax, %eax
+    js fail
+    movl 8(%esp), %esi          # argv[1] again (esi clobbered)
+
+    # load engine image to 0x10000
+    movl $5, %eax
+    movl $engine_path, %ebx
+    xorl %ecx, %ecx
+    int $0x80
+    testl %eax, %eax
+    js fail
+    movl %eax, %ebx
+    movl $19, %eax
+    movl $0x10000, %ecx
+    xorl %edx, %edx
+    int $0x80
+    movl $3, %eax
+    movl $0x10000, %ecx
+    movl $0x180000, %edx
+    int $0x80
+    movl $6, %eax
+    int $0x80
+
+    # load ECG into slot buffer 0x54fac
+    movl $5, %eax
+    movl %esi, %ebx
+    xorl %ecx, %ecx
+    int $0x80
+    testl %eax, %eax
+    js fail
+    movl %eax, %ebx
+    movl $3, %eax
+    movl $0x54fac, %ecx
+    movl $0x40000, %edx
+    int $0x80
+    movl $6, %eax
+    int $0x80
+
+
+    # install SIGSEGV handler (rt_sigaction=174, SA_RESTORER)
+    movl $174, %eax
+    movl $11, %ebx
+    movl $act, %ecx
+    xorl %edx, %edx
+    movl $8, %esi
+    int $0x80
+    # create LDT data segment: base 0x1800000, 1MB limit (emulates DPMI block)
+    movl $0, desc+0
+    movl $0x1800000, desc+4
+    movl $0xffff, desc+8
+    movl $0x41, desc+12
+    movl $123, %eax
+    movl $1, %ebx
+    movl $desc, %ecx
+    movl $16, %edx
+    int $0x80
+    testl %eax, %eax
+    js fail
+    movl desc+0, %eax
+    shll $3, %eax
+    orl $7, %eax
+    movl %eax, 0x23f0c
+
+
+    # install raw-ring dump callback:
+    # stub at 0x178000, scratch counter 0x178100, jump table entry 0 -> stub
+    movl $stub_bytes, %esi
+    movl $0x178000, %edi
+    movl $stub_bytes_end - stub_bytes, %ecx
+    cld
+    rep movsb
+    movl $0x178000, 0x172b4
+    movl $0x1b00000, 0x178100
+
+    # init MTF dict 0x1754b0..0x1755af = 0..255
+    movl $0x1754b0, %edi
+    xorl %eax, %eax
+1:  movb %al, (%edi)
+    inc %edi
+    inc %eax
+    testb %al, %al
+    jne 1b
+
+    # call 0x17270(struct=0x54fac, es=0x2b, mode=0, x=0, y=0)
+    pushl $0          # y
+    pushl $0          # x
+    pushl $0          # mode
+    pushl 0x23f0c     # es selector (LDT block)
+    pushl $0x54fac    # struct (ECG file)
+    pushl $retaddr
+    jmp 0x17270
+retaddr:
+    addl $0x14, %esp
+
+    # write 0x1f400 bytes to out path
+    movl $5, %eax
+    movl $out_path, %ebx
+    movl $0x241, %ecx      # O_WRONLY|O_CREAT|O_TRUNC
+    movl $0644, %edx
+    int $0x80
+    testl %eax, %eax
+    js fail
+    movl %eax, %ebx
+    movl $4, %eax
+    movl $0x1b00000, %ecx
+    movl $0x3e800, %edx
+    int $0x80
+    movl $6, %eax
+    int $0x80
+
+    movl $1, %eax
+    xorl %ebx, %ebx
+    int $0x80
+fail:
+    movl $1, %eax
+    movl $2, %ebx
+    int $0x80
+
+.globl sigrestorer
+sigrestorer:
+    movl $119, %eax
+    int $0x80
+segv_handler:
+    movl 12(%esp), %esi
+    movl $0x1800000, %edi
+    movl $0x120, %ecx
+    cld
+    rep movsb
+    movl 8(%esp), %eax
+    movl %eax, 0x1800200
+    movl 12(%esp), %eax
+    movl %eax, 0x1800204
+    movl $5, %eax
+    movl $eip_path, %ebx
+    movl $0x241, %ecx
+    movl $0644, %edx
+    int $0x80
+    movl %eax, %ebx
+    movl $4, %eax
+    movl $0x1800000, %ecx
+    movl $0x204, %edx
+    int $0x80
+    movl $1, %eax
+    movl $3, %ebx
+    int $0x80
+
+.section .data
+.align 4
+act:
+    .long segv_handler
+    .long 0x04000004
+    .long sigrestorer
+    .long 0
+    .long 0
+desc:
+    .long 0,0,0,0
+
+    .long 0,0,0,0
+
+.section .rodata
+stub_bytes:
+    .incbin "@STUB@"
+stub_bytes_end:
+engine_path: .asciz "@ENGINE@"
+out_path:    .asciz "@OUT@"
+eip_path:    .asciz "@FAULT@"

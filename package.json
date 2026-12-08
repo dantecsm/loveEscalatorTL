@@ -7,7 +7,12 @@
     "hex": "node cn.js && node cn2.js && node name.js",
     "pk": "node pack.js",
     "hdi": "node hdi.js",
-    "all": "npm run hex && npm run pk && npm run hdi"
+    "assets": "python3 tools/nameent_backfill.py && python3 tools/nameent_sps_patch.py && python3 tools/staff_render.py && python3 tools/game_render.py",
+    "inject": "python3 tools/inject_members.py",
+    "text": "python3 tools/inject_text.py",
+    "cn": "npm run all",
+    "check": "python3 tools/run_engine_ecg.py build/bootmenu.ecg --verify && python3 tools/run_engine_ecg.py build/nameent1.ecg --verify && python3 tools/run_engine_ecg.py build/nameent2.ecg --verify && python3 tools/run_engine_ecg.py build/game.ecg --verify",
+    "all": "npm run hex && npm run text && npm run assets && npm run inject"
   },
   "dependencies": {
     "iconv-lite": "^0.7.0"

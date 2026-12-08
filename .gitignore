@@ -6,3 +6,11 @@ LOVE.EAR
 *.hdi
 ear_cn/
 Love Escalator_CN.hdi
+node_modules/
+build/
+preview/
+backup/
+.emu-cn/
+__pycache__/
+*.pyc
+*.bak.*
