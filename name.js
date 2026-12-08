@@ -60,40 +60,47 @@ function translateNames(refDir, destDir, filename) {
     }
     const REG = /\x83\x01\x5A[\s\S]{2,100}?\x01\x5B\x82/g
     const matches = buffer.toString('latin1').match(REG)
+    const repls = []
     let totDiff = 0
-    matches.forEach((match, index) => {
+    matches.forEach((match) => {
         const jpBuffer = Buffer.from(match, 'latin1')
         const matchHex = jpBuffer.toString('hex').toUpperCase().match(/../g)
         const romCode = matchHex.slice(3, -3)
         const jp = romCode2JP(romCode)
-        if (nameDict[jp]) {
-            let cn = nameDict[jp]
-            cn = 中文转日区(cn)
-            const cnCode = jp2RomCode(cn)
-            const cnHex = '83,01,5A,' + cnCode + ',01,5B,82'
-            let cnBuffer = Buffer.from(cnHex.split(',').join(''), 'hex')
-            const lenDiff = jpBuffer.length - cnBuffer.length
-            totDiff += lenDiff
-            // if (lenDiff < 0) {
-            //     throw `中文人名不应长于日文`
-            // } else if (lenDiff > 0) {
-            //     const padBuffer = Buffer.alloc(lenDiff, 0x00)
-            //     cnBuffer = Buffer.concat([cnBuffer.slice(0, -3), padBuffer, cnBuffer.slice(-3)])
-            // }
-            // if (jpBuffer.length !== cnBuffer.length) {
-            //     debugger
-            // }
-
-            // 在最后一个替换的时候，给中文 buffer 补 00
-            if (index === matches.length - 1) {
-                const padBuffer = Buffer.alloc(totDiff, 0x00)
-                cnBuffer = Buffer.concat([cnBuffer, padBuffer])
-            }
-
-            buffer = replaceBuffer(buffer, jpBuffer, cnBuffer)
+        if (!nameDict[jp]) {
+            return
         }
+        let cn = nameDict[jp]
+        cn = 中文转日区(cn)
+        const cnCode = jp2RomCode(cn)
+        const cnHex = '83,01,5A,' + cnCode + ',01,5B,82'
+        const cnBuffer = Buffer.from(cnHex.split(',').join(''), 'hex')
+        const lenDiff = jpBuffer.length - cnBuffer.length
+        totDiff += lenDiff
+        repls.push({ jpBuffer, cnBuffer })
+    })
+
+    if (totDiff < 0) {
+        throw `中文人名总长比日文多 ${-totDiff} 字节，无法等长写回`
+    }
+
+    // 补零挂在「最后一条被替换的记录」上，保证文件总长与日文原版一致。
+    // 不能只在「最后一个正则匹配」上补：若它不在字典里，补零会整段丢失，
+    // 输出的脚本会比原版短，注入时的长度校验会失败。
+    if (totDiff > 0 && repls.length > 0) {
+        const last = repls[repls.length - 1]
+        last.cnBuffer = Buffer.concat([last.cnBuffer, Buffer.alloc(totDiff, 0x00)])
+    }
+
+    repls.forEach(({ jpBuffer, cnBuffer }) => {
+        buffer = replaceBuffer(buffer, jpBuffer, cnBuffer)
     })
 
     fs.writeFileSync(destFile, buffer)
+    // 交付产物：tools/inject_text.py 把它整成员写回镜像里的 STARTUP.EQA
+    const buildFile = path.join('build', 'startup.eqa')
+    fs.mkdirSync(path.dirname(buildFile), { recursive: true })
+    fs.writeFileSync(buildFile, buffer)
     console.log(`已翻译人名文件，保存为 ${path.resolve(destFile)}`)
+    console.log(`人名表产物已保存为 ${path.resolve(buildFile)}（供 tools/inject_text.py 写回镜像）`)
 }

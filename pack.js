@@ -5,9 +5,25 @@
 // 	 最后是根据开始地址和文件大小连接每个子文件
 //   LOVE.EAR 文件打包顺序是文件名称排序
 
+// [已废弃] 整包重建 LOVE.EAR 会把镜像内 56 个 .EQA 换成 table.json 重新生成的
+// 另一版本（与已安装数据不配套），剧情中途会报「必要なファイルが存在しません」
+// （见 docs/05、docs/07）。正确做法是 npm run inject（等长单成员原地覆盖）。
+if (!process.argv.includes('--force-rebuild')) {
+    console.error([
+        '',
+        '[已废弃] npm run pk 会整包重建 LOVE.EAR，把镜像内 56 个 .EQA 换成不配套的版本，',
+        '        剧情中途会报「必要なファイルが存在しません」（见 docs/05、docs/07）。',
+        '        请改用 npm run inject（tools/inject_members.py，等长单成员原地覆盖）。',
+        '        确需重建请显式加 --force-rebuild。',
+        ''
+    ].join('\n'))
+    process.exit(1)
+}
+
 const fs = require('fs')
 const path = require('path')
 
+// LOVE.EAR 总长必须与原版完全一致（25531617），游戏按文件总长校验
 const LOVE_EAR_JP_LEN = 25531617
 
 const folder = 'ear_cn'

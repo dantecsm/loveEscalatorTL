@@ -84,7 +84,7 @@ function ReadDword(hexArr) {
     if (!(Array.isArray(hexArr) && hexArr.length === 4)) {
         throw new Error("当前 DWORD 字节数组不是数组或四字节")
     }
-    const hex = hexArr.reverse().join('')
+    const hex = hexArr.slice().reverse().join('')
     return hex2Num(hex)
 }
 

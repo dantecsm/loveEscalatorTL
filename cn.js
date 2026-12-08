@@ -52,6 +52,9 @@ function addCnHexColumn(tableFile, refDir) {
             // 打上日语字节开始位置，结束位置标签，以便寻找连续的日语文本
             const jpBuffer = Buffer.from(jpHex.split(' ').join(''), 'hex')
             const startIdx = fileBuffer.indexOf(jpBuffer, searchIdx)
+            if (startIdx === -1) {
+                throw `在 ${file} 中找不到日文原文: [${idx}] ${jpName} ${jp}`
+            }
             const endIdx = startIdx + jpBuffer.length
             searchIdx = endIdx
             item.startIdx = startIdx
