@@ -20,7 +20,7 @@ const FatImage = require('./utils/replaceHdiFile');
 
 // 将修改后的 LOVE.EAR 文件注入 hdi
 const MY_FILE = "LOVE.EAR"
-const HDI_FILE = "Love Escalator_CN.hdi"
+const HDI_FILE = "output_rom/Love Escalator_CN.zh-Hans.hdi"
 const TARGET_FILE = "//LOVE/LOVE.EAR"
 
 const img = new FatImage(HDI_FILE);

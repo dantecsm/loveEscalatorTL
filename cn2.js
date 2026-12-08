@@ -2,10 +2,13 @@ const fs = require('fs')
 const path = require('path')
 const { 半角转全角, 中文转日区, hex2Num } = require('./utils')
 const { romCode2JP, jp2RomCode } = require('./romCode2JP')
+const { resolveVariant, variantFromArgv } = require('./utils/variant')
+const { toVariant } = require('./utils/zh_variant')
 
+const variant = resolveVariant(variantFromArgv())
 // table2.json 主要包含了 table.json 未提取的选项文本，以及部分例如主角回想场景的自动播放文本
-const tableFile = 'table2.json'
-const destDir = 'ear_cn'
+const tableFile = variant.table2
+const destDir = path.join('build', 'ear_' + variant.key)
 addCnHexColumn(tableFile)
 extraTranslate(tableFile, destDir)
 
@@ -17,6 +20,10 @@ function addCnHexColumn(tableFile) {
         '【脇谷】': { cnName: '【胁谷】', byte: '96' },
         '【真由美】': { cnName: '【真由美】', byte: '9A' },
         '【理恵】': { cnName: '【理惠】', byte: '97' }
+    }
+    // 人名同样要按变体转换（繁体变体：胁谷 -> 脅谷）
+    for (const item of Object.values(nameDict)) {
+        item.cnName = toVariant(item.cnName, variant.key)
     }
 
     const files = Object.keys(table)
@@ -33,9 +40,9 @@ function addCnHexColumn(tableFile) {
             }
 
             if (cn) {
-                cn = 半角转全角(cn)
-                cn = 中文转日区(cn)
-                let cnArr = jp2RomCode(cn)
+                cn = toVariant(cn, variant.key)
+                cn = 中文转日区(cn, 'none', '占用文本.txt', variant.key)
+                let cnArr = jp2RomCode(cn, variant.key)
 
                 // 处理人名单字节替换问题
                 const jpNames = Object.keys(nameDict)

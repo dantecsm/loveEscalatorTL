@@ -14,19 +14,23 @@ sys.path.insert(0, str(Path(__file__).parent))
 from ecg_codec import decode_ecg, encode_ecg_slim, image_to_screen, screen_to_image
 from nameent_preview import (ROOT, draw_text, erase_glyphs, inpaint, load,
                              patch, save, top_banner)
+from variant import resolve_variant, ui_text, variant_from_argv
 
-BUILD = ROOT / 'build'
+VARIANT = resolve_variant(variant_from_argv())
+UI = ui_text(VARIANT['key'])
+BUILD = ROOT / 'build' / VARIANT['key']
 
 
 def build_nameent1():
     scr, pal = load('nameent1')
     top_banner(scr, pal)
+    t = UI['nameent1']
     erase_glyphs(scr, 446, 272, 512, 287)
-    draw_text(scr, 448, 272, '姓氏输入', color=0)
+    draw_text(scr, 448, 272, t['surnameBtn'], color=0)
     erase_glyphs(scr, 542, 272, 608, 287)
-    draw_text(scr, 544, 272, '名字输入', color=0)
+    draw_text(scr, 544, 272, t['givenBtn'], color=0)
     erase_glyphs(scr, 574, 304, 609, 319)
-    draw_text(scr, 576, 304, '决定', color=0)
+    draw_text(scr, 576, 304, t['ok'], color=0)
     return scr, pal
 
 
@@ -45,11 +49,12 @@ def build_nameent2():
         part[y0 + dy:y1 + 1 + dy, x0 + dx:x1 + 1 + dx] = m
         mask |= part
     inpaint(scr, mask, pal, rounds=500)
-    draw_text(scr, 256, 152, '这个姓名可以吗？', color=1, outline=3)
+    t = UI['nameent2']
+    draw_text(scr, 256, 152, t['question'], color=1, outline=3)
     erase_glyphs(scr, 242, 190, 273, 208)
-    draw_text(scr, 241, 192, '决定', color=0)
+    draw_text(scr, 241, 192, t['ok'], color=0)
     erase_glyphs(scr, 340, 190, 422, 208)
-    draw_text(scr, 365, 192, '取消', color=0)
+    draw_text(scr, 365, 192, t['cancel'], color=0)
     return scr, pal
 
 
@@ -69,7 +74,7 @@ def rebuild(name, scr, pal):
         raise SystemExit(f'{name}: encoded {stream_len} > original {len(original)}')
     data += b'\0' * (len(original) - stream_len)
     check(scr, data, name)
-    BUILD.mkdir(exist_ok=True)
+    BUILD.mkdir(parents=True, exist_ok=True)
     (BUILD / f'{name}.ecg').write_bytes(data)
     save(scr, pal, BUILD / f'{name}_cn.png', scale=1)
     print(f'{name}: stream {stream_len} / {len(original)} bytes, round-trip OK')

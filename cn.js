@@ -2,10 +2,14 @@ const fs = require('fs')
 const path = require('path')
 const { 半角转全角, 中文转日区, replaceBuffer, hex2Num } = require('./utils')
 const { REV_NAME_DICT, jp2RomCode } = require('./romCode2JP.js')
+const { resolveVariant, variantFromArgv } = require('./utils/variant')
+const { toVariant } = require('./utils/zh_variant')
 
-const tableFile = 'table.json'
+// 变体（简/繁）由 variant.json 决定，--variant 可覆盖
+const variant = resolveVariant(variantFromArgv())
+const tableFile = variant.table
 const refDir = 'ear_jp'
-const destDir = 'ear_cn'
+const destDir = path.join('build', 'ear_' + variant.key)
 genCnFiles(tableFile, refDir, destDir)
 
 function genCnFiles(tableFile, refDir, destDir) {
@@ -43,9 +47,9 @@ function addCnHexColumn(tableFile, refDir) {
             if (nameCode) {
                 cnHexArr.push(...nameCode.match(/.{2}/g))
             }
-            cn = 半角转全角(cn)
-            cn = 中文转日区(cn)
-            const cnRomCode = jp2RomCode(cn)
+            cn = toVariant(cn, variant.key)
+            cn = 中文转日区(cn, 'none', '占用文本.txt', variant.key)
+            const cnRomCode = jp2RomCode(cn, variant.key)
             cnHexArr.push(...cnRomCode)
             const jpHexInnerArr = preprocess(jpHex.split(' '))
 

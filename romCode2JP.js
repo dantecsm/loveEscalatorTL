@@ -1,6 +1,7 @@
 const { num2Hex, hex2Num } = require('./utils')
 const JIS_DICT = require('./utils/JIS_DICT.json')
 const REV_JIS_DICT = Object.fromEntries(Object.entries(JIS_DICT).map(([key, value]) => [value, key]))
+const { loadCharset } = require('./utils/variant')
 
 const NAME_DICT = {
     "90": "くろさき",
@@ -161,7 +162,8 @@ function normalizeSpaces(str) {
 }
 
 // jp => ['AA', 'BB', ...]
-function jp2RomCode(jp) {
+// variantKey 决定用哪张字符表：zh-Hans 用基础码表，zh-Hant 用繁体变体码表
+function jp2RomCode(jp, variantKey = null) {
     jp = normalizeSpaces(jp)
     jp = jp.replaceAll('贵志', '*').replaceAll('貴志', '*')
     jp = jp.replaceAll('黑崎', '※').replaceAll('黒崎', '※')
@@ -173,6 +175,7 @@ function jp2RomCode(jp) {
     jp = jp.replaceAll('＜ＣＡ＞', '×')
     jp = jp.replaceAll('＜ＣＣ＞', '√')
     jp = jp.replaceAll('＜ＣＥ＞', '☁')
+    const REV = (variantKey ? loadCharset(variantKey).reverse : REV_JIS_DICT)
     const chars = Array.from(jp)
     const codes = chars.flatMap(c => {
         if (c === '*') {
@@ -209,11 +212,11 @@ function jp2RomCode(jp) {
             return ['CE']
         }
 
-        if (!REV_JIS_DICT[c]) {
+        if (!REV[c]) {
             const codePoint = c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')
             throw new Error(`找不到 "${c}" (U+${codePoint}) 对应的类JIS编码`)
         } else {
-            let [A, B] = REV_JIS_DICT[c].match(/../g)
+            let [A, B] = REV[c].match(/../g)
             A = num2Hex(hex2Num(A) - 0x20)
             return [A, B]
         }

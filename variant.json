@@ -1,0 +1,50 @@
+{
+  "default": "zh-Hans",
+  "variants": {
+    "zh-Hans": {
+      "label": "简体中文",
+      "table": "table.json",
+      "table2": "table2.json",
+      "baseline": null,
+      "charset": "utils/JIS_DICT.json",
+      "font": "PC98_CN.bmp",
+      "source": "source_rom/Love Escalator_CN.hdi",
+      "hdi": "Love Escalator_CN.zh-Hans.hdi",
+      "fonts": {
+        "name": {
+          "path": "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+          "index": 0,
+          "size": 16
+        },
+        "game": {
+          "path": "/usr/share/fonts/opentype/source-han-cjk/SourceHanSansSC-Medium.otf",
+          "index": 0,
+          "size": 23
+        }
+      }
+    },
+    "zh-Hant": {
+      "label": "繁體中文",
+      "table": "table_zhHant.json",
+      "table2": "table2_zhHant.json",
+      "baseline": null,
+      "charset": "utils/charset_zhHant.json",
+      "baseFont": "PC98_CN.bmp",
+      "font": "PC98_TC.bmp",
+      "source": "source_rom/Love Escalator_CN.hdi",
+      "hdi": "Love Escalator_CN.zh-Hant.hdi",
+      "fonts": {
+        "name": {
+          "path": "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+          "index": 3,
+          "size": 16
+        },
+        "game": {
+          "path": "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+          "index": 3,
+          "size": 23
+        }
+      }
+    }
+  }
+}

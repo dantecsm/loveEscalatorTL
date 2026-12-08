@@ -33,27 +33,66 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from variant import ensure_output_rom, resolve_variant, variant_from_argv  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-HDI = ROOT / 'Love Escalator_CN.hdi'
-APPLIED = ROOT / 'build' / 'text_applied.json'
-NAME_SRC = ROOT / 'build' / 'startup.eqa'
+VARIANT = resolve_variant(variant_from_argv())
+VARIANT_KEY = VARIANT['key']
+# 输出 ROM 固定落在 output_rom/；不存在时从 source_rom/ 原版复制
+HDI = ensure_output_rom(VARIANT)
+APPLIED = ROOT / 'build' / ('text_applied.' + VARIANT_KEY + '.json')
+NAME_SRC = ROOT / 'build' / VARIANT_KEY / 'startup.eqa'
 NAME_SCRIPT = 'startup.eqa'
-TABLES = ('table.json', 'table2.json')
+# cn.js 产出的整份脚本（从 ear_jp + 译文表重建），用于个别行定位不到时的兜底
+SCRIPT_DIR = ROOT / 'build' / ('ear_' + VARIANT_KEY)
+# 新文本来自变体自己的表；旧文本（镜像里当前装的那一版）来自基线表的 HEAD。
+# 两个变体都从 source_rom/ 原版独立生成：镜像初始装的是日文，没有中文旧载荷，
+# 因此 baseline=null。prepare_rom --fresh 会同时清空本变体的 text_applied 状态，
+# 逐行定位不到旧载荷时由 cn.js 重建的整份脚本写回（等长、差异只在译文条目内）。
+# 槽位 -> (变体表, 基线表或 None)。
+_BASELINE = VARIANT.get('baseline')
+SLOTS = []
+for _slot in ('table', 'table2'):
+    _table = VARIANT[_slot]
+    if _BASELINE is None:
+        _base = None
+    elif isinstance(_BASELINE, dict):
+        _base = _BASELINE.get(_slot, _table)
+    else:
+        _base = _BASELINE
+    SLOTS.append((_slot, _table, _base))
 EAR_TABLE = 0x182A00
 EAR_DATA = 0x184A00
 EAR_HOLE = 0x2000   # 簇链在文件偏移 0x2000 处跳过一个簇（簇 181 属于 LOVE.BAT）
+# 锚点与实际落位的最大允许偏差。实测镜像内 15,259 条唯一命中的条目里
+# 99.8% 偏差 <= 4 B；偏差过大说明脚本布局已经漂远，或者这一串只是碰巧
+# 出现在别处，此时必须中止而不是猜。
+TOLERANCE = 64
 
 
 def load_json(path):
     return json.loads(path.read_text('utf-8'))
 
 
+_HEAD_CACHE = {}
+
+
 def head_table(name):
+    """基线表的 HEAD 版本（无基线或 git 仓库缺失时返回空表）。"""
+    if not name:
+        return {}
+    if name in _HEAD_CACHE:
+        return _HEAD_CACHE[name]
     try:
         raw = subprocess.check_output(['git', 'show', f'HEAD:{name}'], cwd=ROOT)
+        data = json.loads(raw)
     except subprocess.CalledProcessError:
-        return {}
-    return json.loads(raw)
+        data = {}
+    _HEAD_CACHE[name] = data
+    return data
+
+
 
 
 def ear_read(img, logical, size):
@@ -111,15 +150,25 @@ def occurrences(buf, pat):
 
 
 def pick(hits, anchor, what, where):
-    """Choose the occurrence of a payload that belongs to this entry."""
+    """Choose the occurrence of a payload that belongs to this entry.
+
+    The anchor is where the entry is expected to sit.  A hit far away from it
+    means the installed script has drifted, or the payload only coincidentally
+    matches somewhere else; guessing there would corrupt a different line, so
+    the run aborts instead.
+    """
     if not hits:
         return None
-    if len(hits) == 1:
-        return hits[0]
     if anchor is None:
-        sys.exit(f'{where}: {what} 出现 {len(hits)} 次且没有位置锚点，'
-                 f'无法确定改哪一处')
+        if len(hits) > 1:
+            sys.exit(f'{where}: {what} 出现 {len(hits)} 次且没有位置锚点，'
+                     f'无法确定改哪一处')
+        return hits[0]
     ordered = sorted(hits, key=lambda h: (abs(h - anchor), h))
+    if abs(ordered[0] - anchor) > TOLERANCE:
+        sys.exit(f'{where}: {what} 出现 {len(hits)} 次，最近的一处离锚点 {anchor} '
+                 f'差 {abs(ordered[0] - anchor)} B（超过 {TOLERANCE} B），'
+                 f'不确定是不是这一处')
     if len(ordered) > 1 and abs(ordered[0] - anchor) == abs(ordered[1] - anchor):
         sys.exit(f'{where}: {what} 出现 {len(hits)} 次，锚点 {anchor} 距离相同，'
                  f'无法确定改哪一处')
@@ -163,11 +212,10 @@ def diff_indices(a, b):
 
 
 def in_spans(i, spans):
+    # spans 不保证按偏移排序，不能提前 return False
     for begin, end in spans:
         if begin <= i < end:
             return True
-        if i < begin:
-            return False
     return False
 
 
@@ -179,12 +227,14 @@ def main():
     patched = []          # (table, script, entry idx, new hex, offset)
     spans = []
     missing = []
+    whole_scripts = []      # 整成员写回的脚本
+    whole_reason = []
 
     members = ear_members(img)
 
-    for table in TABLES:
+    for slot, table, base in SLOTS:
+        head = head_table(base)
         cur = load_json(ROOT / table)
-        head = head_table(table)
         for script, items in cur.items():
             head_items = head.get(script, [])
             entry_applied = applied.get(table, {}).get(script, {})
@@ -205,6 +255,7 @@ def main():
                              f'{len(buf)} B（先跑 npm run hex）')
                 buf = bytearray(data)
 
+            need_whole = False
             for idx, item in enumerate(items):
                 new_hex = item.get('cnHex')
                 if not new_hex:
@@ -248,11 +299,25 @@ def main():
                 hits = occurrences(buf, new)
                 hit = pick(hits, anchor, '新载荷', where)
                 if hit is None:
-                    sys.exit(f'{where}: 旧载荷不存在，新载荷也不在脚本里'
-                             f'（镜像内脚本与基线不一致；提交 table*.json '
-                             f'或保留 build/text_applied.json）')
+                    # 镜像里这一行是更早的译文（译文表在镜像之后又改过），
+                    # 逐行定位不到。整份脚本由 cn.js 从 ear_jp + 译文表重建，
+                    # 与镜像内脚本等长，个别行内容更新——用整成员写回兜底。
+                    need_whole = True
+                    whole_reason.append(f'{where}: 旧载荷与新载荷都不在脚本里')
+                    break
                 cursor = hit + len(new)
                 patched.append((table, script, idx, new_hex, hit))
+
+            if need_whole:
+                built = SCRIPT_DIR / script
+                if not built.exists():
+                    sys.exit(f'{script}: 逐行定位失败且缺少重建脚本 {built}'
+                             f'（先跑 npm run hex）')
+                data = built.read_bytes()
+                if len(data) != len(orig):
+                    sys.exit(f'{script}: 重建脚本 {len(data)} B != 成员 {len(orig)} B')
+                buf = bytearray(data)
+                whole_scripts.append(script)
 
             if bytes(buf) != orig:
                 if len(buf) != len(orig):
@@ -265,14 +330,22 @@ def main():
         sys.exit('无法在 LOVE.EAR 中定位以下脚本: ' + ', '.join(sorted(set(missing))))
 
     changed = diff_indices(img, out)
-    print(f'changed entries: {len(patched)}; diff bytes: {len(changed)}')
+    print(f'changed entries: {len(patched)}; whole scripts: {len(whole_scripts)}; '
+          f'diff bytes: {len(changed)}')
     for table, script, idx, _, _ in patched:
         print(f'  {table} {script}[{idx}]')
+    for script in whole_scripts:
+        print(f'  [整成员] {script}')
+    for reason in whole_reason[:10]:
+        print(f'  [兜底原因] {reason}')
     if not spans:
         print('nothing to do')
         return
     outside = [i for i in changed if not in_spans(i, [(s, e) for s, e, _ in spans])]
     if outside:
+        print(f'越界差异 {len(outside)} 字节，前几个：{outside[:8]}')
+        for begin, end, name in spans:
+            print(f'  {name}: {begin:#x}..{end:#x}')
         sys.exit('refusing: diff escapes patched script ranges')
     if dry:
         print('dry run, nothing written')
