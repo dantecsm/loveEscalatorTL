@@ -1,26 +1,24 @@
-"""Patch changed text entries in the HDI's .EQA scripts (equal length).
+"""Patch changed text entries in the HDI's .EQA scripts (equal length, in place).
 
-table.json / table2.json only carry cnHex after `npm run hex`.  Rewriting the
-whole ear_cn script is unsafe: 56 .EQA files there differ from the installed
-set.  This tool locates each changed entry's previous cnHex payload inside the
-installed script and replaces only those bytes.
+SAFETY (see docs/10-文本注入崩溃根因与交接.md): the .EQA scripts installed in
+the image are NOT the same build as ear_jp (61 of 63 differ byte-for-byte).
+We therefore NEVER rebuild a script and NEVER whole-member-overwrite one.
+Each entry is patched in place by locating a payload inside the INSTALLED
+member and replacing an equal-length slice.  If the payload cannot be located,
+the entry is SKIPPED (the installed translation is kept): never guessed, never
+rebuilt.  startIdx/addr are ONLY anchors to disambiguate multiple hits -- they
+are NEVER used as write offsets.
 
-Baseline payloads come from build/text_applied.json (entries patched by this
-tool before), falling back to the last git HEAD table for everything else.
+Locating a slot
+---------------
+Baseline payloads to search for: build/text_applied.<variant>.json (entries
+this tool wrote before) -> the git HEAD table.  Old payload first, then the
+new payload (a no-op that advances the cursor).  Unequal-length candidates are
+never substituted; every real replacement asserts len(new) == len(old).
+An ambiguous payload aborts instead of silently patching the wrong slot.
 
-Locating the right slot
------------------------
-Every replacement is equal length, so the installed script keeps the byte
-layout of the source table and each entry knows where it should sit:
-table.json carries `startIdx` (offset inside ear_jp/<script>, written by
-cn.js), table2.json carries `addr` (offset inside the script).  When the same
-payload occurs several times in one script, the occurrence closest to that
-anchor wins and a monotonically increasing cursor keeps entries in file
-order.  An ambiguous payload aborts the run instead of silently patching the
-wrong slot.
-
-The character-name table (STARTUP.EQA) is written back as a whole member from
-build/startup.eqa, the output of name.js.
+The character-name table (STARTUP.EQA) is the one intentional whole-member
+write, from build/<variant>/startup.eqa (output of name.js).
 """
 
 import hashlib
@@ -44,12 +42,11 @@ HDI = ensure_output_rom(VARIANT)
 APPLIED = ROOT / 'build' / ('text_applied.' + VARIANT_KEY + '.json')
 NAME_SRC = ROOT / 'build' / VARIANT_KEY / 'startup.eqa'
 NAME_SCRIPT = 'startup.eqa'
-# cn.js 产出的整份脚本（从 ear_jp + 译文表重建），用于个别行定位不到时的兜底
-SCRIPT_DIR = ROOT / 'build' / ('ear_' + VARIANT_KEY)
 # 新文本来自变体自己的表；旧文本（镜像里当前装的那一版）来自基线表的 HEAD。
-# 两个变体都从 source_rom/ 原版独立生成：镜像初始装的是日文，没有中文旧载荷，
-# 因此 baseline=null。prepare_rom --fresh 会同时清空本变体的 text_applied 状态，
-# 逐行定位不到旧载荷时由 cn.js 重建的整份脚本写回（等长、差异只在译文条目内）。
+# source_rom 是自带上游中文译本的底包，baseline=null；prepare_rom --fresh 会清空
+# 本变体的 text_applied 状态。镜像里装的就是中文，绝大多数新载荷能直接找到
+# （no-op）；找不到的条目一律保留底包原文并记入 skipped，绝不整份重建脚本
+# （ear_jp 与镜像内脚本 61/63 不配套，整份写回会破坏控制码导致崩溃，见 docs/10）。
 # 槽位 -> (变体表, 基线表或 None)。
 _BASELINE = VARIANT.get('baseline')
 SLOTS = []
@@ -149,22 +146,30 @@ def occurrences(buf, pat):
     return hits
 
 
-def pick(hits, anchor, what, where):
+def pick(hits, anchor, what, where, strict=True):
     """Choose the occurrence of a payload that belongs to this entry.
 
-    The anchor is where the entry is expected to sit.  A hit far away from it
-    means the installed script has drifted, or the payload only coincidentally
-    matches somewhere else; guessing there would corrupt a different line, so
-    the run aborts instead.
+    The anchor ONLY disambiguates when a payload matches more than once; it is
+    never a write offset (see docs/10 §5).  A single match is unambiguous by
+    definition: even when it sits far from the anchor -- startIdx/addr are
+    relative to ear_jp and drift from the installed image -- it is the only
+    place the payload occurs, so it must be the intended one.
+
+    strict=True  (old-payload replacement, WRITES bytes): multiple matches must
+        be pinned by a nearby anchor, else abort rather than guess.
+    strict=False (new-payload confirmation, NO-OP): nothing is written, so we
+        just take the closest match; ambiguity here cannot corrupt anything.
     """
     if not hits:
         return None
-    if anchor is None:
-        if len(hits) > 1:
-            sys.exit(f'{where}: {what} 出现 {len(hits)} 次且没有位置锚点，'
-                     f'无法确定改哪一处')
+    if len(hits) == 1:
         return hits[0]
-    ordered = sorted(hits, key=lambda h: (abs(h - anchor), h))
+    ordered = sorted(hits, key=lambda h: (abs(h - anchor), h)) if anchor is not None else hits
+    if not strict:
+        return ordered[0]
+    if anchor is None:
+        sys.exit(f'{where}: {what} 出现 {len(hits)} 次且没有位置锚点，'
+                 f'无法确定改哪一处')
     if abs(ordered[0] - anchor) > TOLERANCE:
         sys.exit(f'{where}: {what} 出现 {len(hits)} 次，最近的一处离锚点 {anchor} '
                  f'差 {abs(ordered[0] - anchor)} B（超过 {TOLERANCE} B），'
@@ -224,11 +229,13 @@ def main():
     img = bytearray(HDI.read_bytes())
     out = bytearray(img)
     applied = load_json(APPLIED) if APPLIED.exists() else {}
-    patched = []          # (table, script, entry idx, new hex, offset)
-    spans = []
+    written = []          # (table, script, idx, new hex, off) 真正等长替换的条目
+    present = []          # (table, script, idx) 新载荷已在镜像里，no-op
+    skipped = []          # (where, reason) 定位失败或长度不等，保留镜像原文
+    applied_entries = []  # (table, script, idx, new hex, off) 成功后记入 text_applied
+    spans = []            # (off, end, script) 发生写入的成员（"是否有改动"用）
+    exact_spans = []      # 允许 diff 的精确绝对区间：等长替换段 + 名字表整成员
     missing = []
-    whole_scripts = []      # 整成员写回的脚本
-    whole_reason = []
 
     members = ear_members(img)
 
@@ -254,8 +261,10 @@ def main():
                     sys.exit(f'{script}: name.js 产物 {len(data)} B != 成员 '
                              f'{len(buf)} B（先跑 npm run hex）')
                 buf = bytearray(data)
+                # 唯一合法的整成员覆盖：名字表。登记整段为允许 diff 区间。
+                if bytes(buf) != orig:
+                    exact_spans.append((off, end))
 
-            need_whole = False
             for idx, item in enumerate(items):
                 new_hex = item.get('cnHex')
                 if not new_hex:
@@ -286,38 +295,41 @@ def main():
                     hit = pick(hits, anchor, '旧载荷', where)
                     if hit is None:
                         continue
-                    old, pos = cb, hit
+                    # 等长硬断言：长度不等的候选绝不能替换，否则成员长度漂移、
+                    # 2 字节字形错位、控制码被移动——这就是两次崩溃的根因。
+                    if len(cb) != len(new):
+                        skipped.append((where, f'旧载荷 {len(cb)} B != 新载荷 '
+                                               f'{len(new)} B（长度不等，跳过）'))
+                        old = None
+                        pos = None
+                    else:
+                        old, pos = cb, hit
                     break
 
                 if old is not None:
                     buf[pos:pos + len(old)] = new
                     cursor = pos + len(new)
-                    patched.append((table, script, idx, new_hex, pos))
+                    written.append((table, script, idx, new_hex, pos))
+                    applied_entries.append((table, script, idx, new_hex, pos))
+                    # 登记这段等长替换的精确绝对区间，供写盘前不变量自检。
+                    exact_spans.append((off + pos, off + pos + len(new)))
                     continue
 
-                # 2) 旧载荷不存在：新载荷在脚本里才算"已经写入"
+                # 2) 旧载荷不存在：新载荷在脚本里才算"已经写入"（no-op）。
+                #    这里不写入任何字节，多命中/锚点远近都无害，宽松取最近处。
                 hits = occurrences(buf, new)
-                hit = pick(hits, anchor, '新载荷', where)
+                hit = pick(hits, anchor, '新载荷', where, strict=False)
                 if hit is None:
-                    # 镜像里这一行是更早的译文（译文表在镜像之后又改过），
-                    # 逐行定位不到。整份脚本由 cn.js 从 ear_jp + 译文表重建，
-                    # 与镜像内脚本等长，个别行内容更新——用整成员写回兜底。
-                    need_whole = True
-                    whole_reason.append(f'{where}: 旧载荷与新载荷都不在脚本里')
-                    break
+                    # 镜像里这一行是另一版译文（或旧载荷已长度不等）。
+                    # 绝不整份重建脚本——ear_jp 与镜像内脚本 61/63 不配套，
+                    # 整成员写回会破坏控制码。保留镜像原文，记入跳过清单。
+                    if not any(w == where for w, _ in skipped):
+                        skipped.append((where, '旧载荷与新载荷都不在脚本里，'
+                                              '保留镜像原文'))
+                    continue
                 cursor = hit + len(new)
-                patched.append((table, script, idx, new_hex, hit))
-
-            if need_whole:
-                built = SCRIPT_DIR / script
-                if not built.exists():
-                    sys.exit(f'{script}: 逐行定位失败且缺少重建脚本 {built}'
-                             f'（先跑 npm run hex）')
-                data = built.read_bytes()
-                if len(data) != len(orig):
-                    sys.exit(f'{script}: 重建脚本 {len(data)} B != 成员 {len(orig)} B')
-                buf = bytearray(data)
-                whole_scripts.append(script)
+                present.append((table, script, idx))
+                applied_entries.append((table, script, idx, new_hex, hit))
 
             if bytes(buf) != orig:
                 if len(buf) != len(orig):
@@ -330,23 +342,27 @@ def main():
         sys.exit('无法在 LOVE.EAR 中定位以下脚本: ' + ', '.join(sorted(set(missing))))
 
     changed = diff_indices(img, out)
-    print(f'changed entries: {len(patched)}; whole scripts: {len(whole_scripts)}; '
-          f'diff bytes: {len(changed)}')
-    for table, script, idx, _, _ in patched:
-        print(f'  {table} {script}[{idx}]')
-    for script in whole_scripts:
-        print(f'  [整成员] {script}')
-    for reason in whole_reason[:10]:
-        print(f'  [兜底原因] {reason}')
+    print(f'written entries: {len(written)}; already present: {len(present)}; '
+          f'skipped: {len(skipped)}; diff bytes: {len(changed)}')
+    for table, script, idx, _, _ in written:
+        print(f'  [写入] {table} {script}[{idx}]')
+    for where, why in skipped:
+        print(f'  [跳过] {where}: {why}')
     if not spans:
         print('nothing to do')
         return
-    outside = [i for i in changed if not in_spans(i, [(s, e) for s, e, _ in spans])]
+    # 最后一道防线（运行时不变量自检）：任何字节差异都必须能被解释为
+    # 「定位到的等长替换」或「名字表整成员写回」。即使有人误把整份重建兜底
+    # 加回来，它产生的 diff 会散布整个脚本、落在这些精确区间之外，被拒绝写盘。
+    outside = [i for i in changed if not in_spans(i, exact_spans)]
     if outside:
-        print(f'越界差异 {len(outside)} 字节，前几个：{outside[:8]}')
-        for begin, end, name in spans:
-            print(f'  {name}: {begin:#x}..{end:#x}')
-        sys.exit('refusing: diff escapes patched script ranges')
+        print(f'不变量自检失败：越界差异 {len(outside)} 字节，前几个：{outside[:8]}')
+        for begin, end in exact_spans[:12]:
+            print(f'  允许区间 {begin:#x}..{end:#x}')
+        sys.exit('refusing: diff escapes exact equal-length replacement ranges '
+                 '(possible whole-script rebuild)')
+    if len(out) != len(img):
+        sys.exit(f'refusing: image length changed {len(img)} -> {len(out)}')
     if dry:
         print('dry run, nothing written')
         return
@@ -356,7 +372,7 @@ def main():
     tmp = HDI.with_name(HDI.name + '.tmp')
     tmp.write_bytes(out)
     os.replace(tmp, HDI)
-    for table, script, idx, new_hex, pos in patched:
+    for table, script, idx, new_hex, pos in applied_entries:
         applied.setdefault(table, {}).setdefault(script, {})[str(idx)] = {
             'hex': new_hex, 'off': pos}
     APPLIED.parent.mkdir(exist_ok=True)

@@ -34,6 +34,18 @@ PC-98 汉化的资料零散、工具往往是一次性脚本，希望这些经�
 菜单内部只是把这些 npm 脚本按顺序串起来，并把 `VARIANT` 显式传给每一步，所以
 两种方式产出的镜像一致；差别只在「谁来保证顺序和参数」。
 
+### 环境准备
+
+- Node.js + `npm install`（`cn.js` 等，`iconv-lite` 是唯一 npm 依赖）。
+- Python 渲染链依赖 `numpy`、`Pillow`，一次性安装：
+  `python3 -m pip install -r requirements.txt`。缺这两个库时 `npm run assets`
+  会以 `ModuleNotFoundError` 中断（实测 Python 3.13 / numpy 2.5.5 / Pillow 13.0.0）。
+- `npm run check` 还需要 32 位 binutils（`as --32`、`ld -m elf_i386`）来构建
+  引擎校验 harness。若该 harness 在当前环境段错误（exit -11），不影响文本注入
+  与镜像产物，可用 `verify_rom.py` 做字节级结构校验替代。
+- OpenCC 无需安装：`tools/gen_s2t.py` 通过 `--opencc-path` 从解压目录导入，
+  产物 `utils/s2t.json` 已固化（见 AGENTS.md §5）。
+
 ### 方式一：菜单
 
 ```

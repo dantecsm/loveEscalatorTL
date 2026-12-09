@@ -2,9 +2,13 @@
 
 检查两件事：
 
-1. `build/ear_<变体>/` 中每份脚本与成品 ROM 内对应 LOVE.EAR 成员逐字节一致；
-2. 原版 ROM 与成品 ROM 的差异字节全部落在「译文脚本成员 + 5 个画面成员」
-   的允许区间内，证明没有把另一个变体的成品当基线、也没有越界改写。
+1. 每份脚本的 ROM 内容与 source_rom 底包原文逐字节一致——新模型下注入器
+   只在镜像内已装脚本上等长替换；底包自带上游译文，绝大多数条目本就地存在，
+   所以成品脚本应当与底包一致。唯一例外是 STARTUP.EQA（角色名表），它是
+   name.js 产物经整成员写回。任何"整份重建写回"都会让别的脚本偏离底包，
+   在这里被拒绝（防复发关键，见 docs/10-文本注入崩溃根因与交接.md）；
+2. 原版 ROM 与成品 ROM 的差异字节全部落在「5 个画面成员」的允许区间内，
+   证明没有把另一个变体的成品当基线、也没有越界改写。
 
 用法：
     python3 tools/verify_rom.py --variant zh-Hans
@@ -128,8 +132,13 @@ def main():
         raise SystemExit(f'长度不一致：source {len(src)} B != output {len(img)} B')
 
     members = ear_members(img)
+    src_members = ear_members(src)
     image_names = {name for name, _, _ in IMAGE_MEMBERS}
     built = sorted(p for p in build_dir.iterdir() if p.is_file())
+    # STARTUP.EQA 是唯一合法的整成员写回：name.js 产物（繁体名字表）由
+    # inject_text.py 写回；其余脚本必须等于底包原文（注入器只在镜像内做等长替换）。
+    name_src = ROOT / 'build' / variant['key'] / 'startup.eqa'
+    name_bytes = name_src.read_bytes() if name_src.exists() else None
     missing = []
     mismatched = []
     spans = []
@@ -146,10 +155,18 @@ def main():
             continue
         checked += 1
         begin, end = member_span(*member)
-        expected = path.read_bytes()
         actual = img[begin:end]
-        if expected != actual:
-            mismatched.append((name, len(expected), len(actual)))
+        # 期望值一律取 source_rom 底包原文——这是"脚本零改动"模型的硬要求：
+        # 任何整份重建写回都会让脚本偏离底包，在这里被拒绝（防复发关键）。
+        # 仅 STARTUP.EQA 例外，允许等于 name.js 产物。
+        baseline = src_members.get(name)
+        baseline_bytes = (src[EAR_DATA + baseline[0]:EAR_DATA + baseline[0] + baseline[1]]
+                          if baseline else None)
+        expected = baseline_bytes
+        if name == 'STARTUP.EQA' and name_bytes is not None:
+            expected = name_bytes
+        if expected is None or actual != expected:
+            mismatched.append((name, len(expected) if expected else -1, len(actual)))
             continue
         spans.append((begin, end))
 
@@ -173,7 +190,7 @@ def main():
         print('  越界差异前几处：', [hex(x) for x in outside[:8]])
     if missing or mismatched or outside:
         raise SystemExit(1)
-    print('VERIFY_OK: 成品从原版独立派生，译文脚本与允许区间均逐字节一致')
+    print('VERIFY_OK: 成品从原版独立派生，脚本与底包逐字节一致（除名字表），差异未越界')
 
 
 if __name__ == '__main__':
