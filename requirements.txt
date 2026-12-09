@@ -1,0 +1,17 @@
+# Love Escalator 汉化工程 — Python 依赖
+#
+# 安装：  python3 -m pip install -r requirements.txt
+#
+# 这两个库只用于「离线生成/渲染」链（npm run assets 等），不进入游戏运行时。
+# 实测环境：Python 3.13 / numpy 2.5.5 / Pillow 13.0.0。均为纯构建期依赖，
+# 版本无严格下限约束，使用发行版近期版本即可。
+
+# 位图/字形/ECG 渲染与像素校验：nameent_backfill、nameent_sps_patch、
+# staff_render、game_render、make_variant_font、render_planes、sps_sprites、
+# nameent_preview（np.array/roll、PIL Image/ImageDraw/ImageFont）
+numpy
+Pillow
+
+# 注：OpenCC 不在此列。tools/gen_s2t.py 是可选的离线生成器，通过
+# `--opencc-path` 从 opencc-python-reimplemented 的解压目录导入，产物
+# utils/s2t.json 已固化在仓库中；正常构建不需要安装（见 AGENTS.md §5）。
