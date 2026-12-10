@@ -92,6 +92,6 @@ npm run all      # hex + text + assets + inject（npm run cn 同义）
 ./start-cn-hant.sh   # 繁体：output_rom/Love Escalator_CN.zh-Hant.hdi + PC98_TC.bmp
 ```
 
-两个脚本各自内嵌同一套启动逻辑（建配置目录 → 链字体 → 改写 toml 里的
-`HDD1FILE` / `SCSIHDD0` → 启动 wxnp21kai），各自用一份配置目录
+两个脚本只是薄包装，共用主体在 `tools/start_emu.sh`（建配置目录 → 链字体 →
+改写 toml 里的 `HDD1FILE` / `SCSIHDD0` → 启动 wxnp21kai），各变体一份配置目录
 `.emu-cn/zh-Hans/`、`.emu-cn/zh-Hant/`，因此可以同时开两个模拟器。

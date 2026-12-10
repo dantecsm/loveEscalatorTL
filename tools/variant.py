@@ -1,9 +1,11 @@
 """变体（简/繁）配置：读取项目根目录的 variant.json。"""
+import hashlib
 import json
 import os
 import pathlib
 import shutil
 import sys
+import time
 from pathlib import Path
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -83,6 +85,20 @@ def ensure_output_rom(variant, fresh=False):
         shutil.copy2(source, output)
         print(f"已从 {source.relative_to(ROOT)} 准备 {output.relative_to(ROOT)}")
     return output
+
+
+def backup_and_write(output, data):
+    """写 ROM 前备份（AGENTS §3.3）：先复制 .bak.<时间戳>，再经 tmp 原子替换。
+
+    所有会改写成品 ROM 的注入器共用这一个写盘点，保证备份与原子性只有一份实现。
+    """
+    bak = output.with_name(f'{output.name}.bak.{time.strftime("%Y%m%d-%H%M%S")}')
+    shutil.copy2(output, bak)
+    tmp = output.with_name(output.name + '.tmp')
+    tmp.write_bytes(data)
+    os.replace(tmp, output)
+    print(f'backup: {bak.name}')
+    print(f'written {output.name} {len(data)} B md5 {hashlib.md5(data).hexdigest()}')
 
 
 def font_spec(variant, slot):

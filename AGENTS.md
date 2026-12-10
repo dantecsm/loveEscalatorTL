@@ -61,7 +61,9 @@ npm run verify     # 校验成品从原版独立派生、译文脚本完整、�
 `hant`（同步表，保留人工修改）→ `font`（重建码表与 `PC98_TC.bmp`）→
 `rom --fresh` → `hex` → `text` → `assets` → `inject` → `check` → `fontcheck` → `verify`。
 
-两个启动脚本各自内嵌同一套启动逻辑、各用一份模拟器配置目录
+两个启动脚本只是薄包装（各 3 行，传变体名给 `tools/start_emu.sh`）；
+共用主体负责建配置目录 → 链字体 → 改写 toml 里的镜像路径等启动逻辑。
+各变体一份模拟器配置目录
 （`.emu-cn/zh-Hans/`、`.emu-cn/zh-Hant/`），互不覆盖镜像路径与字体软链，
 可以同时开两个模拟器。
 
@@ -98,4 +100,6 @@ npm run verify     # 校验成品从原版独立派生、译文脚本完整、�
   不能被笼统计入 BIOS 原字形。`python3 tools/make_variant_font.py --fix-base`
   可修复实际用到的汉字单元并自动备份。
 - `ear_read()` 要处理 FAT 空洞（文件偏移 0x2000 处跳过一个簇），跨簇的目录项要拼接。
+  唯一实现与 EAR 常量、5 个画面成员表（`IMAGE_MEMBERS`）、镜像 diff 工具都在
+  `tools/ear.py`——需要读 EAR 成员的工具一律 import，不要复制常量或函数。
 - `utils/index.js` 的 `ReadDword()` 不要原地反转调用方数组。
