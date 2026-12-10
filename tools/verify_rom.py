@@ -18,86 +18,12 @@ import argparse
 import hashlib
 import json
 import sys
-from bisect import bisect_right
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
+from ear import EAR_DATA, IMAGE_MEMBERS, diff_outside, ear_members, member_span  # noqa: E402
 from variant import resolve_variant, rom_paths, variant_from_argv  # noqa: E402
-
-EAR_TABLE = 0x182A00
-EAR_DATA = 0x184A00
-EAR_HOLE = 0x2000
-IMAGE_MEMBERS = [
-    ('BOOTMENU.ECG', 3052702, 109584),
-    ('NAMEENT.SPS', 14424418, 72760),
-    ('NAMEENT1.ECG', 14497178, 37333),
-    ('NAMEENT2.ECG', 14534511, 51352),
-    ('GAME.ECG', 13526014, 2296),
-]
-
-
-def ear_read(img, logical, size):
-    out = bytearray()
-    while size > 0:
-        if logical < EAR_HOLE:
-            take = min(size, EAR_HOLE - logical)
-            out += img[EAR_TABLE + logical:EAR_TABLE + logical + take]
-        else:
-            take = size
-            out += img[EAR_DATA + logical:EAR_DATA + logical + take]
-        logical += take
-        size -= take
-    return bytes(out)
-
-
-def ear_members(img):
-    count = int.from_bytes(img[EAR_TABLE:EAR_TABLE + 4], 'little')
-    members = {}
-    for k in range(count):
-        raw = ear_read(img, 4 + k * 24, 24)
-        name = raw[:16].split(b'\0')[0].decode('latin1').upper()
-        start = int.from_bytes(raw[16:20], 'little')
-        length = int.from_bytes(raw[20:24], 'little')
-        members[name] = (start, length)
-    return members
-
-
-def member_span(start, length):
-    off = EAR_DATA + start
-    return off, off + length
-
-
-def merge_spans(spans):
-    merged = []
-    for begin, end in sorted(spans):
-        if merged and begin <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
-        else:
-            merged.append((begin, end))
-    begins = [x[0] for x in merged]
-    return begins, merged
-
-
-def diff_indices(a, b, allowed):
-    step = 1 << 20
-    begins, spans = allowed
-    outside = []
-    total = 0
-    for off in range(0, min(len(a), len(b)), step):
-        ca = a[off:off + step]
-        cb = b[off:off + step]
-        if ca == cb:
-            continue
-        for i, (x, y) in enumerate(zip(ca, cb)):
-            if x == y:
-                continue
-            total += 1
-            pos = off + i
-            j = bisect_right(begins, pos) - 1
-            if j < 0 or not (spans[j][0] <= pos < spans[j][1]):
-                outside.append(pos)
-    return total, outside
 
 
 def main():
@@ -173,8 +99,7 @@ def main():
     for name, start, length in IMAGE_MEMBERS:
         spans.append((EAR_DATA + start, EAR_DATA + start + length))
 
-    allowed = merge_spans(spans)
-    total, outside = diff_indices(src, img, allowed)
+    total, outside = diff_outside(src, img, spans)
 
     print(f'变体：{variant["key"]}')
     print(f'  原版：{source}  {len(src)} B  md5 {hashlib.md5(src).hexdigest()}')
