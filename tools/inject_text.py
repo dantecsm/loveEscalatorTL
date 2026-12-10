@@ -21,18 +21,15 @@ The character-name table (STARTUP.EQA) is the one intentional whole-member
 write, from build/<variant>/startup.eqa (output of name.js).
 """
 
-import hashlib
 import json
-import os
-import shutil
-import struct
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from variant import ensure_output_rom, resolve_variant, variant_from_argv  # noqa: E402
+from ear import diff_indices, ear_members, member_span  # noqa: E402
+from variant import (  # noqa: E402
+    backup_and_write, ensure_output_rom, resolve_variant, variant_from_argv)
 
 ROOT = Path(__file__).resolve().parent.parent
 VARIANT = resolve_variant(variant_from_argv())
@@ -59,9 +56,6 @@ for _slot in ('table', 'table2'):
     else:
         _base = _BASELINE
     SLOTS.append((_slot, _table, _base))
-EAR_TABLE = 0x182A00
-EAR_DATA = 0x184A00
-EAR_HOLE = 0x2000   # 簇链在文件偏移 0x2000 处跳过一个簇（簇 181 属于 LOVE.BAT）
 # 锚点与实际落位的最大允许偏差。实测镜像内 15,259 条唯一命中的条目里
 # 99.8% 偏差 <= 4 B；偏差过大说明脚本布局已经漂远，或者这一串只是碰巧
 # 出现在别处，此时必须中止而不是猜。
@@ -90,47 +84,6 @@ def head_table(name):
     return data
 
 
-
-
-def ear_read(img, logical, size):
-    """Read `size` bytes at file offset `logical` inside LOVE.EAR.
-
-    The cluster chain is 180 → 182 → … (cluster 181 holds LOVE.BAT), so file
-    offsets below 0x2000 map to 0x182A00 and offsets from 0x2000 on map to
-    0x184A00.  A record straddling 0x2000 — the table entry k=341,
-    DTSUMMER.ECG — has to be stitched from both sides.
-    """
-    out = bytearray()
-    while size > 0:
-        if logical < EAR_HOLE:
-            take = min(size, EAR_HOLE - logical)
-            out += img[EAR_TABLE + logical:EAR_TABLE + logical + take]
-        else:
-            take = size
-            out += img[EAR_DATA + logical:EAR_DATA + logical + take]
-        logical += take
-        size -= take
-    return bytes(out)
-
-
-def ear_members(img):
-    """Parse the 961-entry directory table into {NAME: (start, length)}."""
-    count = struct.unpack_from('<I', img, EAR_TABLE)[0]
-    members = {}
-    for k in range(count):
-        raw = ear_read(img, 4 + k * 24, 24)
-        name = raw[:16].split(b'\0')[0].decode('latin1')
-        start, length = struct.unpack_from('<II', raw, 16)
-        members[name.upper()] = (start, length)
-    return members
-
-
-def member_span(start, length):
-    """Physical [begin, end) of a member payload inside the image."""
-    if start < EAR_HOLE:
-        sys.exit(f'成员起始偏移 {start:#x} 落在 FAT 空洞之前，未处理')
-    off = EAR_DATA + start
-    return off, off + length
 
 
 def hex_bytes(s):
@@ -199,21 +152,6 @@ def base_hex_of(entry):
     if isinstance(entry, dict):
         return entry.get('hex')
     return entry
-
-
-def diff_indices(a, b):
-    """Indices where two images differ (chunked so 31 MB stays cheap)."""
-    out = []
-    step = 1 << 20
-    for off in range(0, len(a), step):
-        ca = a[off:off + step]
-        cb = b[off:off + step]
-        if ca == cb:
-            continue
-        for i in range(len(ca)):
-            if ca[i] != cb[i]:
-                out.append(off + i)
-    return out
 
 
 def in_spans(i, spans):
@@ -367,18 +305,12 @@ def main():
         print('dry run, nothing written')
         return
 
-    bak = HDI.with_name(f'{HDI.name}.bak.{time.strftime("%Y%m%d-%H%M%S")}')
-    shutil.copy2(HDI, bak)
-    tmp = HDI.with_name(HDI.name + '.tmp')
-    tmp.write_bytes(out)
-    os.replace(tmp, HDI)
+    backup_and_write(HDI, out)
     for table, script, idx, new_hex, pos in applied_entries:
         applied.setdefault(table, {}).setdefault(script, {})[str(idx)] = {
             'hex': new_hex, 'off': pos}
     APPLIED.parent.mkdir(exist_ok=True)
     APPLIED.write_text(json.dumps(applied, ensure_ascii=False), 'utf-8')
-    print(f'backup: {bak.name}')
-    print(f'written {HDI.name} {len(out)} B md5 {hashlib.md5(out).hexdigest()}')
 
 
 if __name__ == '__main__':
