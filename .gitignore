@@ -1,18 +1,41 @@
-package-lock.json
-yarn.lock
-note.txt
-diffFile.js
-LOVE.EAR
-*.hdi
-ear_cn/
-source_rom/
-output_rom/
-Love Escalator_CN.hdi
+# ---- 依赖 ----
+# 锁文件（package-lock.json / yarn.lock）要提交，保证 iconv-lite 依赖可复现
 node_modules/
+
+# ---- 派生产物 ----
+# build/   各变体素材与注入状态
+# preview/ 预览图（工作产物；文档用的图归档在 docs/img/，随仓库提交）
 build/
 preview/
+# output_rom/ 放成品 ROM；目录里的 .hdi 不入库，说明文件例外
+output_rom/*
+!output_rom/*.txt
 backup/
 .emu-cn/
+
+# ---- 原始素材 / 版权件（不入库）----
+# source_rom/ 放原版 ROM；提示文件例外，跟仓库走
+source_rom/*
+!source_rom/*.txt
+ear_cn/
+LOVE.EAR
+*.hdi
+
+# ---- 个人草稿 ----
+note.txt
+diffFile.js
+
+# ---- Python ----
 __pycache__/
 *.pyc
+
+# ---- 注入器备份与临时件 ----
 *.bak.*
+*.tmp
+
+# ---- 杂项 ----
+*.log
+*.orig
+*.rej
+*.swp
+.DS_Store

@@ -1,0 +1,11 @@
+把原版《Love Escalator》的 HDI 放在本目录，文件名固定为：
+
+    Love Escalator_CN.hdi
+
+这里是基线 ROM（只读，构建时不修改）。简体与繁体两个变体都从它独立
+派生，互不依赖：
+
+    npm run rom -- --fresh        # 复制到 output_rom/ 并清空注入状态
+    ./menu.sh                     # 交互菜单：选版本一键构建
+
+目录里的 .hdi 不入库（版权件），本提示文件会随仓库走。
