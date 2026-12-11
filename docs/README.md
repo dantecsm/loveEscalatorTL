@@ -15,6 +15,16 @@
 | 08 | [08_变体与字库.md](08_变体与字库.md) | 简/繁双变体切换、字库实测结构、繁体码表与字库生成、台湾正体规则 |
 | 09 | [09_妳字复核清单.md](09_妳字复核清单.md) | 「妳」字自动判定之外的人工复核清单与裁定结果 |
 
+## 文档配图
+
+文档引用的配图统一归档在 `docs/img/`，**随仓库提交**；`preview/` 是各变体的
+工作预览目录（不入库），`npm run assets` 每次重新生成。
+
+| 归档图 | 来源 |
+|--------|------|
+| `docs/img/hover_sim_nameent1.png`、`docs/img/hover_sim_nameent2.png` | `tools/nameent_sps_patch.py` 生成的悬停/选中按钮模拟图 |
+| `docs/img/staff_preview.png`、`docs/img/staff_corner.png` | 开场署名 ECG（BOOTMENU）的整幅预览与角落放大 |
+
 ## 关键不变式（任何改动都不得破坏）
 
 1. `output_rom/` 下各变体 ROM 中 `LOVE.EAR` 总长恒为 **25,531,617 B**，

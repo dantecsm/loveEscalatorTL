@@ -199,6 +199,8 @@ FAT、目录项和其他成员保持原样。
 
 详细格式与原理见 [docs/README.md](docs/README.md)；给 AI 助手/接手者的项目约定
 （ROM 位置、不可破坏的不变式、已知的坑）见 [AGENTS.md](AGENTS.md)。
+文档配图（署名预览、悬停模拟图）归档在 `docs/img/`，随仓库提交；`preview/`
+只是各变体的工作预览目录，不入库。
 
 
 ## Note

@@ -1,0 +1,22 @@
+# 默认按文本处理，统一 LF 换行（Windows 上克隆也不会混 CRLF）
+* text=auto eol=lf
+
+# 二进制资产：禁止任何换行/文本转换
+*.bmp binary
+*.png binary
+*.pcl binary
+*.ecg binary
+*.sps binary
+*.eqa binary
+*.ear binary
+*.hdi binary
+*.exe binary
+*.bin binary
+
+# 明确按文本处理
+*.py text eol=lf
+*.js text eol=lf
+*.sh text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.txt text eol=lf

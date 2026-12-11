@@ -1,0 +1,7 @@
+各变体的成品 ROM 输出到这个目录：
+
+    Love Escalator_CN.zh-Hans.hdi    简体中文
+    Love Escalator_CN.zh-Hant.hdi    繁體中文（台灣正體）
+
+由 `npm run rom` 从 source_rom/ 的原版派生，再由 `npm run text` /
+`npm run inject` 等长原地打补丁。目录里的 .hdi 与 .bak.* 备份都不入库。

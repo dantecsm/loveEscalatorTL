@@ -25,6 +25,7 @@
   繁体必须另配字库 `PC98_TC.bmp`（`tools/make_variant_font.py` 生成）。
   只改译文表不改字体，屏幕上仍是简体。
 - 产物隔离：`build/<变体>/`、`build/text_applied.<变体>.json`、`preview/<变体>/`。
+- 文档配图归档在 `docs/img/`（**入库**）；`preview/` 是工作产物（不入库）。
 
 ## 3. 不可破坏的不变式
 
